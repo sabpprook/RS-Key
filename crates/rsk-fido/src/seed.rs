@@ -707,7 +707,7 @@ pub fn rebuild_att_cert<S: Storage>(
     seed: &[u8; 32],
 ) -> Result<()> {
     let key = P256Key::from_scalar(seed).ok_or(Error::ExecError)?;
-    let mut buf = [0u8; 512];
+    let mut buf = [0u8; 1024];
     // The collapsing probe stands. The arm it collapses into REWRITES the leaf,
     // which reads like the class this file is full of — but the rewrite is built
     // from the seed the caller already holds, so it is always correct: everything

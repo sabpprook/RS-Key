@@ -50,7 +50,7 @@ fn the_framing_codec_accepts_an_empty_der_sequence() {
 #[test]
 fn certificate_template_rejects_each_independent_binding_change() {
     let key = P256Key::from_scalar(&[0x33; 32]).unwrap();
-    let mut cert = [0; 512];
+    let mut cert = [0; 1024];
     let n = build_attestation_cert(&key, &[0x11; 16], &mut cert).unwrap();
     for offset in [4, SPKI_POINT_OFF, SPKI_POINT_OFF + 1, SPKI_POINT_OFF + 33] {
         let mut corrupt = cert;
@@ -63,7 +63,7 @@ fn certificate_template_rejects_each_independent_binding_change() {
 #[test]
 fn certificate_builder_refuses_negative_serial_and_short_output() {
     let key = P256Key::from_scalar(&[0x33; 32]).unwrap();
-    let mut out = [0xa5; 512];
+    let mut out = [0xa5; 1024];
     assert_eq!(build_attestation_cert(&key, &[0x80; 16], &mut out), None);
     assert_eq!(out, [0xa5; 512]);
     let n = build_attestation_cert(&key, &[0x11; 16], &mut out).unwrap();
@@ -106,7 +106,7 @@ fn attestation_chain_refuses_each_framing_and_capacity_boundary() {
 fn cert_is_well_formed_and_self_signed() {
     let key = P256Key::from_scalar(&[0x33; 32]).unwrap();
     let serial = [0x7F; 16];
-    let mut out = [0u8; 512];
+    let mut out = [0u8; 1024];
     let n = build_attestation_cert(&key, &serial, &mut out).unwrap();
     let cert = &out[..n];
 
@@ -147,7 +147,7 @@ fn cert_is_well_formed_and_self_signed() {
 #[test]
 fn cert_meets_packed_x5c_certificate_requirements() {
     let key = P256Key::from_scalar(&[0x44; 32]).unwrap();
-    let mut out = [0u8; 512];
+    let mut out = [0u8; 1024];
     let n = build_attestation_cert(&key, &[0x11; 16], &mut out).unwrap();
     let cert = &out[..n];
 
@@ -156,10 +156,10 @@ fn cert_meets_packed_x5c_certificate_requirements() {
     // Subject-O / Subject-CN are non-empty.
     assert!(contains(b"Authenticator Attestation"));
     assert!(contains(&[
-        0x06, 0x03, 0x55, 0x04, 0x06, 0x13, 0x02, b'X', b'X'
+        0x06, 0x03, 0x55, 0x04, 0x06, 0x13, 0x02, b'S', b'E'
     ])); // C=XX
-    assert!(contains(b"RS-Key"));
-    assert!(contains(b"RS-Key FIDO2"));
+    assert!(contains(b"Yubico AB"));
+    assert!(contains(b"Yubico FIDO EE Serial"));
     // basicConstraints, critical, with cA absent (= false).
     assert!(contains(&[
         0x06, 0x03, 0x55, 0x1D, 0x13, 0x01, 0x01, 0xFF, 0x04, 0x02, 0x30, 0x00
@@ -185,7 +185,7 @@ fn cert_meets_packed_x5c_certificate_requirements() {
 fn template_check_binds_the_certified_key() {
     let old = P256Key::from_scalar(&[0x55; 32]).unwrap();
     let new = P256Key::from_scalar(&[0x66; 32]).unwrap();
-    let mut out = [0u8; 512];
+    let mut out = [0u8; 1024];
     let n = build_attestation_cert(&old, &[0x11; 16], &mut out).unwrap();
     assert!(matches_template(&out[..n], &old));
     assert!(!matches_template(&out[..n], &new));
@@ -197,7 +197,7 @@ fn template_check_binds_the_certified_key() {
 #[test]
 fn non_minimal_serial_is_refused_and_never_accepted_as_fresh() {
     let key = P256Key::from_scalar(&[0x77; 32]).unwrap();
-    let mut out = [0u8; 512];
+    let mut out = [0u8; 1024];
     let mut serial = [0x11u8; 16];
     serial[0] = 0x00;
     serial[1] = 0x7F; // 00 7F… — the rejected shape
