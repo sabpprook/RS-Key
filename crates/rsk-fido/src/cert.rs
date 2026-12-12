@@ -5,7 +5,7 @@
 //! self-signed P-256 X.509 v3 cert. It is the `x5c` leaf of every packed
 //! attestation and the certificate a U2F registration carries. Every field except
 //! the 65-byte subject public key, the 16-byte serial and the signature is fixed,
-//! so the TBSCertificate is a constant-length template (397 content bytes).
+//! so the TBSCertificate is a constant-length template (448 content bytes).
 
 use crate::consts::AAGUID;
 use crate::ec::{MAX_DER_SIG, P256Key};
@@ -16,35 +16,57 @@ const VERSION: &[u8] = &[0xA0, 0x03, 0x02, 0x01, 0x02];
 const SIG_ALG: &[u8] = &[
     0x30, 0x0A, 0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02,
 ];
+const ISSUER: &[u8] = &[
+    0x30, 0x27, // SEQUENCE, 39 content bytes
+    0x31, 0x25, 0x30, 0x23, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0C, 0x1C, // CN
+    b'Y', b'u', b'b', b'i', b'c', b'o', b' ', b'F', b'I', b'D', b'O', b' ', 
+    b'A', b't', b't', b'e', b's', b't', b'a', b't', b'i', b'o', b'n', b' ', b'B', b'2', b' ', b'1',
+];
 // Name = SEQUENCE{ C, O, OU, CN }. WebAuthn §8.2.1 requires all four on a packed
 // x5c leaf, with OU the literal "Authenticator Attestation" and C a two-character
 // ISO 3166 code; RP libraries reject the registration outright when one is absent.
-// `XX` is the user-assigned code — RS-Key has no incorporating country.
-const NAME: &[u8] = &[
-    0x30, 0x59, // SEQUENCE, 89 content bytes
-    0x31, 0x0B, 0x30, 0x09, 0x06, 0x03, 0x55, 0x04, 0x06, 0x13, 0x02, b'X', b'X', // C
-    0x31, 0x0F, 0x30, 0x0D, 0x06, 0x03, 0x55, 0x04, 0x0A, 0x0C, 0x06, // O
-    b'R', b'S', b'-', b'K', b'e', b'y', //
+const SUBJECT: &[u8] = &[
+    0x30, 0x6F, // SEQUENCE, 111 content bytes
+    0x31, 0x0B, 0x30, 0x09, 0x06, 0x03, 0x55, 0x04, 0x06, 0x13, 0x02, b'S', b'E', // C
+    0x31, 0x12, 0x30, 0x10, 0x06, 0x03, 0x55, 0x04, 0x0A, 0x0C, 0x09, // O
+    b'Y', b'u', b'b', b'i', b'c', b'o', b' ', b'A', b'B',
     0x31, 0x22, 0x30, 0x20, 0x06, 0x03, 0x55, 0x04, 0x0B, 0x0C, 0x19, // OU
     b'A', b'u', b't', b'h', b'e', b'n', b't', b'i', b'c', b'a', b't', b'o', b'r', b' ', //
     b'A', b't', b't', b'e', b's', b't', b'a', b't', b'i', b'o', b'n', //
-    0x31, 0x15, 0x30, 0x13, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0C, 0x0C, // CN
-    b'R', b'S', b'-', b'K', b'e', b'y', b' ', b'F', b'I', b'D', b'O', b'2',
+    0x31, 0x28, 0x30, 0x26, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0C, 0x1F, // CN
+    b'Y', b'u', b'b', b'i', b'c', b'o', b' ', b'F', b'I', b'D', b'O', b' ', b'E', b'E',
+    b' ', b'S', b'e', b'r', b'i', b'a', b'l', b' ', b'9', b'2', b'5', b'0', b'0', b'5',
+    b'5', b'4', b'7',
 ];
 // Extensions [3]: basicConstraints (critical, cA absent = false) and
+// Yubico: Firmware version (1.3.6.1.4.1.41482.13.1) := 5.8.0
+// Yubico: Device identifier (1.3.6.1.4.1.41482.2) := Yubikey 5 Series (1.3.6.1.4.1.41482.1.7)
+// id-fido-u2f-ce-transports (1.3.6.1.4.1.45724.2.1.1) := USB+NFC
 // id-fido-gen-ce-aaguid (1.3.6.1.4.1.45724.1.1.4), which carries the AAGUID that
 // follows this prefix and must equal the one in authData (§8.2.1).
 const EXT_PREFIX: &[u8] = &[
-    0xA3, 0x33, 0x30, 0x31, // [3] EXPLICIT { SEQUENCE, 49 content bytes }
-    0x30, 0x0C, 0x06, 0x03, 0x55, 0x1D, 0x13, 0x01, 0x01, 0xFF, 0x04, 0x02, 0x30, 0x00, 0x30, 0x21,
-    0x06, 0x0B, 0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0xE5, 0x1C, 0x01, 0x01, 0x04, 0x04, 0x12, 0x04,
-    0x10,
+    0xA3, 0x81, 0x81, 0x30, 0x7F, // [3] EXPLICIT { SEQUENCE, 127 content bytes }
+    0x30, 0x0C, 0x06, 0x03, 0x55, 0x1D, 0x13, 0x01, 0x01, 0xFF, 0x04, 0x02, 0x30, 0x00,
+    // 1.3.6.1.4.1.41482.13.1
+    0x30, 0x13, 0x06, 0x0A, 0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0xC4, 0x0A, 0x0D, 0x01,
+    0x04, 0x05, 0x04, 0x03, 0x05, 0x08, 0x00,
+    // 1.3.6.1.4.1.41482.2
+    0x30, 0x22, 0x06, 0x09, 0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0xC4, 0x0A, 0x02,
+    // 1.3.6.1.4.1.41482.1.7
+    0x04, 0x15, 0x31, 0x2E, 0x33, 0x2E, 0x36, 0x2E, 0x31, 0x2E, 0x34, 0x2E, 0x31, 0x2E, 0x34, 0x31,
+    0x34, 0x38, 0x32, 0x2E, 0x31, 0x2E, 0x37,
+    // id-fido-u2f-ce-transports: USB+NFC
+    0x30, 0x13, 0x06, 0x0B, 0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0xE5, 0x1C, 0x02, 0x01, 0x01,
+    0x04, 0x04, 0x03, 0x02, 0x04, 0x30,
+    // AAGUID
+    0x30, 0x21, 0x06, 0x0B, 0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0xE5, 0x1C, 0x01, 0x01, 0x04,
+    0x04, 0x12, 0x04, 0x10,
 ];
 // Validity = SEQUENCE{ GeneralizedTime notBefore, notAfter }.
 const VALIDITY: &[u8] = &[
-    0x30, 0x22, 0x18, 0x0F, b'2', b'0', b'2', b'2', b'0', b'9', b'0', b'1', b'0', b'0', b'0', b'0',
-    b'0', b'0', b'Z', 0x18, 0x0F, b'2', b'0', b'7', b'2', b'0', b'8', b'3', b'1', b'2', b'3', b'5',
-    b'9', b'5', b'9', b'Z',
+    0x30, 0x22,
+    0x18, 0x0F, b'2', b'0', b'2', b'5', b'0', b'8', b'0', b'1', b'0', b'0', b'0', b'0', b'0', b'0', b'Z',
+    0x18, 0x0F, b'9', b'9', b'9', b'9', b'1', b'2', b'3', b'1', b'2', b'3', b'5', b'9', b'5', b'9', b'Z',
 ];
 // SubjectPublicKeyInfo header up to the BIT STRING contents: SEQ{ SEQ{ ecPublicKey
 // (1.2.840.10045.2.1), prime256v1 (1.2.840.10045.3.1.7) }, BIT STRING 0x00 ‖ … }.
@@ -53,8 +75,8 @@ const SPKI_PREFIX: &[u8] = &[
     0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
 ];
 
-/// TBSCertificate length (header `30 82 01 8D` + 397 content bytes).
-pub(crate) const TBS_LEN: usize = 401;
+/// TBSCertificate length (header `30 82 01 C0` + 448 content bytes).
+pub(crate) const TBS_LEN: usize = 452;
 
 /// Offset of the 16-byte serial in the DER, past the cert and TBS headers and
 /// `VERSION ‖ 02 10`.
@@ -71,9 +93,9 @@ const _: () = assert!(
             + 2
             + 16
             + SIG_ALG.len()
-            + NAME.len()
+            + ISSUER.len()
             + VALIDITY.len()
-            + NAME.len()
+            + SUBJECT.len()
             + SPKI_PREFIX.len()
 );
 
@@ -91,7 +113,7 @@ fn serial_minimal(serial: &[u8; 16]) -> bool {
 /// superseded key; every one of those must be rebuilt (audit run-32).
 pub fn matches_template(cert: &[u8], key: &P256Key) -> bool {
     if cert.len() <= 4 + TBS_LEN
-        || cert[4..8] != [0x30, 0x82, 0x01, 0x8D]
+        || cert[4..8] != [0x30, 0x82, 0x01, 0xC0]
         || cert[4 + TBS_LEN - 16..4 + TBS_LEN] != AAGUID
     {
         return false;
@@ -127,14 +149,14 @@ pub fn build_attestation_cert(key: &P256Key, serial: &[u8; 16], out: &mut [u8]) 
         dst[*pos..*pos + b.len()].copy_from_slice(b);
         *pos += b.len();
     };
-    put(&mut tbs, &mut p, &[0x30, 0x82, 0x01, 0x8D]); // SEQUENCE, 397 content bytes
+    put(&mut tbs, &mut p, &[0x30, 0x82, 0x01, 0xC0]); // SEQUENCE, 448 content bytes
     put(&mut tbs, &mut p, VERSION);
     put(&mut tbs, &mut p, &[0x02, 0x10]); // INTEGER, 16 bytes
     put(&mut tbs, &mut p, serial);
     put(&mut tbs, &mut p, SIG_ALG);
-    put(&mut tbs, &mut p, NAME); // issuer
+    put(&mut tbs, &mut p, ISSUER);
     put(&mut tbs, &mut p, VALIDITY);
-    put(&mut tbs, &mut p, NAME); // subject
+    put(&mut tbs, &mut p, SUBJECT);
     put(&mut tbs, &mut p, SPKI_PREFIX);
     put(&mut tbs, &mut p, &[0x04]); // uncompressed point marker
     put(&mut tbs, &mut p, &x);
